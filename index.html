@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Symphony AI - Teachable Classifier</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f5f3ff',
+                            100: '#ede9fe',
+                            200: '#ddd6fe',
+                            300: '#c4b5fd',
+                            400: '#a78bfa',
+                            500: '#8b5cf6',
+                            600: '#7c3aed',
+                            700: '#6d28d9',
+                            800: '#5b21b6',
+                            900: '#4c1d95',
+                        },
+                        slate: {
+                            950: '#0b0f19',
+                        }
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+    <!-- TensorFlow.js & Teachable Machine Image Libs -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #0b0f19;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(139, 92, 246, 0.08) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(59, 130, 246, 0.06) 0px, transparent 50%);
+            background-attachment: fixed;
+        }
+        .code-font {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen flex flex-col antialiased">
+
+    <!-- Header Navigation Banner -->
+    <header class="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur-xl sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="h-10 w-10 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-brand-500/20">
+                    <svg class="w-5 h-5 text-white animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 00-3.86.047l-2.387-.477a2 2 0 00-1.022.547l-1.16 1.16a2 2 0 000 2.828l1.16 1.16a2 2 0 002.828 0l1.16-1.16a2 2 0 000-2.828l-1.16-1.16z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 11c0-1.105-.895-2-2-2s-2 .895-2 2 .895 2 2 2 2-.895 2-2z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-md font-bold tracking-tight bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">Symphony AI</h1>
+                    <p class="text-xs text-slate-400 font-medium">Local Image Classifier</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-3">
+                <!-- Status Badge -->
+                <div id="statusBadge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700/80 text-xs font-semibold">
+                    <span id="statusIndicatorDot" class="h-2 w-2 rounded-full bg-yellow-500 animate-pulse"></span>
+                    <span id="statusText" class="text-slate-300">Initializing...</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col lg:flex-row gap-8">
+        
+        <!-- Left Side: Control Desk & Upload Module -->
+        <div class="w-full lg:w-7/12 flex flex-col gap-6">
+            
+            <!-- Model Showcase Card -->
+            <div class="bg-gradient-to-b from-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-6 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-32 h-32 bg-brand-500/10 rounded-full filter blur-2xl"></div>
+                
+                <h2 class="text-lg font-bold text-white mb-1 flex items-center gap-2">
+                    Teachable Machine Engine
+                </h2>
+                <p class="text-xs text-slate-400 mb-4">
+                    Inference executes 100% locally in your browser workspace via TensorFlow.js.
+                </p>
+
+                <div class="flex flex-wrap items-center gap-3">
+                    <span class="text-[11px] font-semibold tracking-wider text-slate-400 uppercase bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700/50">Model Source</span>
+                    <a href="https://teachablemachine.withgoogle.com/models/1OewbfZPk/" target="_blank" class="text-xs code-font text-brand-400 hover:text-brand-300 bg-brand-950/40 border border-brand-900/50 px-3 py-1 rounded-md flex items-center gap-1.5 transition">
+                        <span>models/1OewbfZPk</span>
+                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                        </svg>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Input Tabs -->
+            <div class="bg-slate-900/40 p-1 border border-slate-800/80 rounded-xl flex">
+                <button id="tabUploadBtn" class="flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-slate-800 text-white shadow-sm">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                    <span>File Classifier</span>
+                </button>
+                <button id="tabWebcamBtn" class="flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 text-slate-400 hover:text-slate-200">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                    </svg>
+                    <span>Live Webcam</span>
+                </button>
+            </div>
+
+            <!-- Drop Zone / Upload Area -->
+            <div id="uploadView" class="block">
+                <div id="dropZone" class="group border-2 border-dashed border-slate-800 hover:border-brand-500/50 bg-slate-900/30 hover:bg-slate-900/50 rounded-2xl p-8 transition-all duration-300 flex flex-col items-center justify-center min-h-[340px] text-center cursor-pointer relative overflow-hidden">
+                    <input type="file" id="fileInput" class="hidden" accept="image/*">
+                    
+                    <!-- Decorative background accents -->
+                    <div class="absolute -bottom-16 -left-16 w-32 h-32 bg-slate-800/20 rounded-full filter blur-xl group-hover:bg-brand-500/5 transition-colors"></div>
+                    <div class="absolute -top-16 -right-16 w-32 h-32 bg-slate-800/20 rounded-full filter blur-xl group-hover:bg-brand-500/5 transition-colors"></div>
+
+                    <!-- Idle Upload Prompt -->
+                    <div id="dropZonePrompt" class="flex flex-col items-center gap-4">
+                        <div class="h-16 w-16 rounded-2xl bg-slate-800 border border-slate-700/60 flex items-center justify-center text-slate-400 group-hover:scale-110 group-hover:bg-brand-950/40 group-hover:border-brand-500/40 group-hover:text-brand-400 transition-all duration-300">
+                            <svg class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                            </svg>
+                        </div>
+                        <div>
+                            <p class="text-sm font-semibold text-slate-200">Drag & drop your test image here</p>
+                            <p class="text-xs text-slate-400 mt-1">or click to browse local files</p>
+                        </div>
+                        <div class="text-[10px] code-font bg-slate-800 px-2.5 py-1 rounded text-slate-500 mt-2">
+                            PNG, JPG, WEBP, or GIF up to 10MB
+                        </div>
+                    </div>
+
+                    <!-- Preview Container -->
+                    <div id="previewContainer" class="hidden w-full h-full flex-col items-center justify-center gap-4">
+                        <div class="relative max-w-full max-h-[260px] rounded-xl overflow-hidden border border-slate-700 shadow-2xl">
+                            <img id="imagePreview" class="object-contain max-h-[260px] max-w-full" alt="Prediction Source" />
+                            <div class="absolute inset-0 bg-gradient-to-t from-slate-950/50 to-transparent"></div>
+                            <button id="clearImageBtn" class="absolute top-2 right-2 p-2 rounded-lg bg-slate-900/80 hover:bg-slate-900 border border-slate-700 text-slate-300 hover:text-white transition shadow" title="Choose another image">
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-brand-500/10 text-brand-400 border border-brand-500/20">
+                                Loaded Successfully
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live Webcam Area -->
+            <div id="webcamView" class="hidden">
+                <div class="border-2 border-slate-800 bg-slate-900/30 rounded-2xl p-6 flex flex-col items-center justify-center min-h-[340px] relative">
+                    
+                    <!-- WebCam canvas anchor -->
+                    <div id="webcam-container" class="rounded-xl overflow-hidden border border-slate-700 shadow-2xl relative bg-slate-950">
+                        <!-- Canvas dynamically loaded here -->
+                        <div id="webcamPlaceholder" class="w-[200px] h-[200px] flex items-center justify-center text-slate-500 text-xs text-center p-4">
+                            Allow camera permissions to load preview stream
+                        </div>
+                    </div>
+
+                    <div class="mt-6 flex flex-col items-center gap-2">
+                        <button id="webcamToggleBtn" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm transition flex items-center gap-2 shadow-lg shadow-brand-600/20">
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                            </svg>
+                            <span id="webcamToggleText">Activate Camera</span>
+                        </button>
+                        <p class="text-xs text-slate-400">Your camera feed is processed entirely inside your browser sandbox.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick sample inputs (Convenience for testing) -->
+            <div id="samplesContainer" class="bg-slate-900/40 border border-slate-800/80 rounded-xl p-4">
+                <p class="text-xs font-semibold text-slate-300 mb-2">Test with Sample Images:</p>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <button class="sample-btn px-3 py-2 text-left rounded-lg bg-slate-800 hover:bg-slate-700/80 border border-slate-700/40 text-xs transition flex items-center gap-2" data-sample="cat">
+                        <span class="text-lg">🐱</span>
+                        <div>
+                            <div class="font-bold text-slate-200">Domestic Cat</div>
+                            <div class="text-[10px] text-slate-400">Classify generic animal</div>
+                        </div>
+                    </button>
+                    <button class="sample-btn px-3 py-2 text-left rounded-lg bg-slate-800 hover:bg-slate-700/80 border border-slate-700/40 text-xs transition flex items-center gap-2" data-sample="dog">
+                        <span class="text-lg">🐶</span>
+                        <div>
+                            <div class="font-bold text-slate-200">Cute Dog</div>
+                            <div class="text-[10px] text-slate-400">Identify breed traits</div>
+                        </div>
+                    </button>
+                    <button class="sample-btn px-3 py-2 text-left rounded-lg bg-slate-800 hover:bg-slate-700/80 border border-slate-700/40 text-xs transition flex items-center gap-2" data-sample="cup">
+                        <span class="text-lg">☕</span>
+                        <div>
+                            <div class="font-bold text-slate-200">Coffee Mug</div>
+                            <div class="text-[10px] text-slate-400">Detect everyday items</div>
+                        </div>
+                    </button>
+                    <button class="sample-btn px-3 py-2 text-left rounded-lg bg-slate-800 hover:bg-slate-700/80 border border-slate-700/40 text-xs transition flex items-center gap-2" data-sample="plant">
+                        <span class="text-lg">🪴</span>
+                        <div>
+                            <div class="font-bold text-slate-200">Houseplant</div>
+                            <div class="text-[10px] text-slate-400">Check green plants</div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Right Side: Classification Results Desk -->
+        <div class="w-full lg:w-5/12 flex flex-col gap-6">
+            
+            <div class="bg-gradient-to-b from-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-6 flex flex-col flex-grow">
+                
+                <div class="flex items-center justify-between border-b border-slate-800 pb-4 mb-4">
+                    <div>
+                        <h3 class="text-md font-bold text-white">Classification Results</h3>
+                        <p class="text-xs text-slate-400">Predictions automatically sorted by highest confidence</p>
+                    </div>
+                    <span class="text-[10px] code-font text-slate-500 bg-slate-800 px-2 py-0.5 rounded border border-slate-700/30">Top-5 Classes</span>
+                </div>
+
+                <!-- Top 1 Showcase Banner -->
+                <div id="topWinnerCard" class="hidden p-4 rounded-xl bg-gradient-to-r from-brand-950/50 to-indigo-950/40 border border-brand-800/40 mb-4 animate-pulse-slow">
+                    <div class="text-[11px] font-semibold tracking-wider text-brand-400 uppercase">Top Match Identified</div>
+                    <div id="topWinnerName" class="text-2xl font-black text-white mt-1">Class Label</div>
+                    <div class="flex items-center gap-2 mt-2">
+                        <div class="flex-grow bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                            <div id="topWinnerBar" class="bg-gradient-to-r from-brand-500 to-indigo-500 h-1.5 rounded-full" style="width: 0%"></div>
+                        </div>
+                        <span id="topWinnerPct" class="text-sm font-bold code-font text-brand-300">0.00%</span>
+                    </div>
+                </div>
+
+                <!-- Labels Container / Leaderboard -->
+                <div id="resultsPlaceholder" class="flex-grow flex flex-col items-center justify-center py-12 text-slate-500 text-center">
+                    <svg class="w-12 h-12 text-slate-700 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+                    </svg>
+                    <p class="text-sm font-semibold">Ready for image selection</p>
+                    <p class="text-xs text-slate-600 mt-1">Upload a photo or activate the webcam stream</p>
+                </div>
+
+                <div id="labelsLeaderboard" class="hidden space-y-3.5 flex-grow">
+                    <!-- Dynamic Label Elements appended here -->
+                </div>
+
+                <!-- Troubleshooting Tip -->
+                <div id="errorBanner" class="hidden mt-4 p-4 rounded-xl bg-red-950/40 border border-red-900/50 text-red-400 text-xs">
+                    <div class="flex items-start gap-3">
+                        <svg class="w-5 h-5 text-red-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                        </svg>
+                        <div>
+                            <span class="font-bold block">Engine Failure Occurred</span>
+                            <span id="errorMessage" class="block mt-1 opacity-85">Check console logs to diagnose issues fetching checkpoints or model initialization.</span>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+            
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="mt-auto border-t border-slate-900 bg-slate-950 py-4 text-center text-xs text-slate-500">
+        <p>&copy; 2026 Symphony AI. All local compute calculations protected under local sandbox.</p>
+    </footer>
+
+    <!-- Scripts and Model Logic -->
+    <script type="text/javascript">
+        // Keep URL precisely consistent with user source
+        const URL = "https://teachablemachine.withgoogle.com/models/1OewbfZPk/";
+
+        let model, webcam, maxPredictions;
+        let isModelLoaded = false;
+        let isWebcamRunning = false;
+        let webcamAnimationId = null;
+
+        // UI Element References
+        const statusBadge = document.getElementById("statusBadge");
+        const statusIndicatorDot = document.getElementById("statusIndicatorDot");
+        const statusText = document.getElementById("statusText");
+        const fileInput = document.getElementById("fileInput");
+        const dropZone = document.getElementById("dropZone");
+        const dropZonePrompt = document.getElementById("dropZonePrompt");
+        const previewContainer = document.getElementById("previewContainer");
+        const imagePreview = document.getElementById("imagePreview");
+        const clearImageBtn = document.getElementById("clearImageBtn");
+        
+        const tabUploadBtn = document.getElementById("tabUploadBtn");
+        const tabWebcamBtn = document.getElementById("tabWebcamBtn");
+        const uploadView = document.getElementById("uploadView");
+        const webcamView = document.getElementById("webcamView");
+        const webcamToggleBtn = document.getElementById("webcamToggleBtn");
+        const webcamToggleText = document.getElementById("webcamToggleText");
+        
+        const labelsLeaderboard = document.getElementById("labelsLeaderboard");
+        const resultsPlaceholder = document.getElementById("resultsPlaceholder");
+        const errorBanner = document.getElementById("errorBanner");
+        const errorMessage = document.getElementById("errorMessage");
+
+        const topWinnerCard = document.getElementById("topWinnerCard");
+        const topWinnerName = document.getElementById("topWinnerName");
+        const topWinnerBar = document.getElementById("topWinnerBar");
+        const topWinnerPct = document.getElementById("topWinnerPct");
+
+        // Set status indicators
+        function updateStatus(state, message) {
+            statusText.textContent = message;
+            statusIndicatorDot.className = "h-2 w-2 rounded-full animate-pulse";
+            
+            if (state === 'loading') {
+                statusIndicatorDot.classList.add("bg-yellow-500");
+                statusBadge.className = "flex items-center gap-2 px-3 py-1.5 rounded-full bg-yellow-500/10 border border-yellow-500/20 text-xs font-semibold text-yellow-500";
+            } else if (state === 'ready') {
+                statusIndicatorDot.classList.remove("animate-pulse");
+                statusIndicatorDot.classList.add("bg-emerald-500");
+                statusBadge.className = "flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-xs font-semibold text-emerald-500";
+            } else if (state === 'error') {
+                statusIndicatorDot.classList.add("bg-red-500");
+                statusBadge.className = "flex items-center gap-2 px-3 py-1.5 rounded-full bg-red-500/10 border border-red-500/20 text-xs font-semibold text-red-400";
+            }
+        }
+
+        // On Boot: Autoload model immediately
+        window.addEventListener('DOMContentLoaded', async () => {
+            await autoLoadModel();
+            setupEventListeners();
+        });
+
+        // Load the image model
+        async function autoLoadModel() {
+            updateStatus('loading', 'Loading Model Checkpoints...');
+            const modelURL = URL + "model.json";
+            const metadataURL = URL + "metadata.json";
+
+            try {
+                // Initialize using standard Teachable Machine SDK
+                model = await tmImage.load(modelURL, metadataURL);
+                maxPredictions = model.getTotalClasses();
+                isModelLoaded = true;
+                updateStatus('ready', 'Model Ready');
+            } catch (err) {
+                console.error("Error loading Teachable Machine model:", err);
+                updateStatus('error', 'Failed to load model');
+                showError("The engine failed to download the neural network checkpoints. Verify your network or the model URL configuration.");
+            }
+        }
+
+        // Error message wrapper
+        function showError(msg) {
+            errorMessage.textContent = msg;
+            errorBanner.classList.remove("hidden");
+        }
+
+        // Setup DOM event listeners
+        function setupEventListeners() {
+            // Tab Switchers
+            tabUploadBtn.addEventListener('click', () => {
+                switchTab('upload');
+            });
+            tabWebcamBtn.addEventListener('click', () => {
+                switchTab('webcam');
+            });
+
+            // Drag and drop mechanics
+            dropZone.addEventListener('click', () => {
+                fileInput.click();
+            });
+
+            fileInput.addEventListener('change', (e) => {
+                handleUploadedFiles(e.target.files);
+            });
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropZone.classList.add('border-brand-500', 'bg-slate-900/60');
+                }, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropZone.classList.remove('border-brand-500', 'bg-slate-900/60');
+                }, false);
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                handleUploadedFiles(files);
+            });
+
+            // Reset image view
+            clearImageBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                resetImageClassifier();
+            });
+
+            // Camera Activation Toggle
+            webcamToggleBtn.addEventListener('click', toggleWebcam);
+
+            // Sample image load helper
+            document.querySelectorAll('.sample-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const sampleType = btn.getAttribute('data-sample');
+                    loadSampleImage(sampleType);
+                });
+            });
+        }
+
+        // Handle tabs setup
+        function switchTab(mode) {
+            if (mode === 'upload') {
+                // Stop webcam if active
+                if (isWebcamRunning) {
+                    stopWebcamStream();
+                }
+                tabUploadBtn.className = "flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-slate-800 text-white shadow-sm";
+                tabWebcamBtn.className = "flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 text-slate-400 hover:text-slate-200";
+                uploadView.classList.remove('hidden');
+                webcamView.classList.add('hidden');
+            } else {
+                tabWebcamBtn.className = "flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-slate-800 text-white shadow-sm";
+                tabUploadBtn.className = "flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 text-slate-400 hover:text-slate-200";
+                webcamView.classList.remove('hidden');
+                uploadView.classList.add('hidden');
+                resetImageClassifier();
+            }
+        }
+
+        // Populate mock images if local testing requires instant files
+        function loadSampleImage(type) {
+            // Create a generated colored SVG as data URL to act as functional testing mock
+            let colorFrom = "from-teal-400";
+            let colorTo = "to-emerald-500";
+            let emoji = "🐱";
+            let name = "Sample Cat";
+
+            if (type === 'dog') {
+                colorFrom = "from-amber-400";
+                colorTo = "to-orange-500";
+                emoji = "🐶";
+                name = "Sample Dog";
+            } else if (type === 'cup') {
+                colorFrom = "from-cyan-400";
+                colorTo = "to-blue-500";
+                emoji = "☕";
+                name = "Coffee Mug";
+            } else if (type === 'plant') {
+                colorFrom = "from-emerald-400";
+                colorTo = "to-green-600";
+                emoji = "🪴";
+                name = "Houseplant";
+            }
+
+            // High resolution placeholder canvas generator to pass standard HTMLImageElement predictions
+            const canvas = document.createElement('canvas');
+            canvas.width = 400;
+            canvas.height = 400;
+            const ctx = canvas.getContext('2d');
+            
+            // Gradient fill
+            const grad = ctx.createLinearGradient(0, 0, 400, 400);
+            grad.addColorStop(0, type === 'cat' ? '#2dd4bf' : type === 'dog' ? '#fbbf24' : type === 'cup' ? '#22d3ee' : '#34d399');
+            grad.addColorStop(1, type === 'cat' ? '#10b981' : type === 'dog' ? '#f97316' : type === 'cup' ? '#3b82f6' : '#16a34a');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 400, 400);
+
+            // Large emoji center
+            ctx.font = "140px Arial";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(emoji, 200, 180);
+
+            // Subtitle text
+            ctx.fillStyle = "white";
+            ctx.font = "bold 28px sans-serif";
+            ctx.fillText(name, 200, 310);
+
+            imagePreview.src = canvas.toDataURL('image/jpeg');
+            imagePreview.onload = () => {
+                dropZonePrompt.classList.add('hidden');
+                previewContainer.classList.remove('hidden');
+                runImageClassification(imagePreview);
+            }
+        }
+
+        // Process File Drop/Selection
+        function handleUploadedFiles(files) {
+            if (!files || files.length === 0) return;
+            const file = files[0];
+            
+            if (!file.type.startsWith('image/')) {
+                showError("Unsupported file type. Please upload a valid image (PNG, JPG, WEBP).");
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                imagePreview.src = e.target.result;
+                imagePreview.onload = () => {
+                    dropZonePrompt.classList.add('hidden');
+                    previewContainer.classList.remove('hidden');
+                    // Automatically trigger calculation once image loads
+                    runImageClassification(imagePreview);
+                };
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Clear Upload view
+        function resetImageClassifier() {
+            fileInput.value = '';
+            imagePreview.src = '';
+            previewContainer.classList.add('hidden');
+            dropZonePrompt.classList.remove('hidden');
+            
+            // Clear predictions
+            labelsLeaderboard.classList.add('hidden');
+            topWinnerCard.classList.add('hidden');
+            resultsPlaceholder.classList.remove('hidden');
+            errorBanner.classList.add('hidden');
+        }
+
+        // Process image with local TensorFlow engine
+        async function runImageClassification(imgElement) {
+            if (!isModelLoaded) {
+                showError("Model is still compiling or loading. Please wait a moment.");
+                return;
+            }
+
+            try {
+                updateStatus('loading', 'Inference Running...');
+                
+                // Get prediction from Teachable Machine Engine
+                const predictions = await model.predict(imgElement);
+                
+                displayPredictions(predictions);
+                updateStatus('ready', 'Model Ready');
+            } catch (err) {
+                console.error("Inference Error:", err);
+                updateStatus('error', 'Prediction Failed');
+                showError("TensorFlow engine failed to compute model layers on the input image.");
+            }
+        }
+
+        // Draw and sort predictions to results table
+        function displayPredictions(predictions) {
+            // Sort predictions by confidence desc
+            const sorted = [...predictions].sort((a, b) => b.probability - a.probability);
+            
+            // Top 1 Match Highlight
+            const topPrediction = sorted[0];
+            const topPct = (topPrediction.probability * 100).toFixed(1);
+
+            topWinnerName.textContent = topPrediction.className;
+            topWinnerBar.style.width = `${topPct}%`;
+            topWinnerPct.textContent = `${topPct}%`;
+            topWinnerCard.classList.remove('hidden');
+
+            // Limit output showcase to Top 5 classifications
+            const displayLimit = Math.min(sorted.length, 5);
+            labelsLeaderboard.innerHTML = '';
+
+            for (let i = 0; i < displayLimit; i++) {
+                const item = sorted[i];
+                const pct = (item.probability * 100).toFixed(1);
+                const isTopOne = i === 0;
+
+                const resultRow = document.createElement('div');
+                resultRow.className = `p-3 rounded-xl border transition-all ${
+                    isTopOne 
+                    ? 'bg-brand-900/10 border-brand-500/30' 
+                    : 'bg-slate-900/40 border-slate-800/80 hover:border-slate-700/60'
+                }`;
+
+                resultRow.innerHTML = `
+                    <div class="flex items-center justify-between mb-1.5">
+                        <div class="flex items-center gap-2">
+                            ${isTopOne ? `
+                                <span class="flex h-5 w-5 items-center justify-center rounded-md bg-brand-500/20 text-brand-400 border border-brand-500/30">
+                                    <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                                    </svg>
+                                </span>
+                            ` : `
+                                <span class="flex h-5 w-5 items-center justify-center rounded-md bg-slate-800 text-slate-500 text-[10px] font-bold">
+                                    ${i + 1}
+                                </span>
+                            `}
+                            <span class="text-sm font-semibold text-slate-100 ${isTopOne ? 'text-brand-300' : ''}">${item.className}</span>
+                        </div>
+                        <span class="text-xs font-bold code-font ${isTopOne ? 'text-brand-400' : 'text-slate-400'}">${pct}%</span>
+                    </div>
+                    <div class="w-full bg-slate-800/60 rounded-full h-2 overflow-hidden">
+                        <div class="h-2 rounded-full transition-all duration-500 ${
+                            isTopOne 
+                            ? 'bg-gradient-to-r from-brand-500 to-indigo-500' 
+                            : 'bg-slate-600'
+                        }" style="width: ${pct}%"></div>
+                    </div>
+                `;
+                labelsLeaderboard.appendChild(resultRow);
+            }
+
+            resultsPlaceholder.classList.add('hidden');
+            labelsLeaderboard.classList.remove('hidden');
+        }
+
+        // Live Camera Streams Integration
+        async function toggleWebcam() {
+            if (!isModelLoaded) {
+                showError("Model must finish loading before activating camera streams.");
+                return;
+            }
+
+            if (isWebcamRunning) {
+                stopWebcamStream();
+            } else {
+                await startWebcamStream();
+            }
+        }
+
+        async function startWebcamStream() {
+            try {
+                updateStatus('loading', 'Connecting Camera Feed...');
+                const flip = true; 
+                webcam = new tmImage.Webcam(200, 200, flip);
+                
+                await webcam.setup(); // Request permissions
+                await webcam.play();
+                
+                const webcamContainer = document.getElementById("webcam-container");
+                const placeholder = document.getElementById("webcamPlaceholder");
+                if (placeholder) {
+                    placeholder.classList.add('hidden');
+                }
+                
+                // Clear out previous canvas if any exists
+                const existingCanvas = webcamContainer.querySelector('canvas');
+                if (existingCanvas) {
+                    webcamContainer.removeChild(existingCanvas);
+                }
+
+                // Append webcam canvas
+                webcamContainer.appendChild(webcam.canvas);
+                webcam.canvas.className = "w-full aspect-square max-w-[200px] mx-auto rounded-lg";
+
+                isWebcamRunning = true;
+                webcamToggleText.textContent = "Turn Off Camera";
+                webcamToggleBtn.className = "px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-semibold text-sm transition flex items-center gap-2 shadow-lg shadow-red-600/20";
+                
+                updateStatus('ready', 'Webcam Running');
+                
+                // Start loop
+                webcamAnimationId = window.requestAnimationFrame(webcamLoop);
+            } catch (err) {
+                console.error("Camera Setup Failure:", err);
+                updateStatus('error', 'Camera Access Blocked');
+                showError("Webcam permissions were declined or unavailable. Enable access and reload the demo workspace.");
+            }
+        }
+
+        function stopWebcamStream() {
+            if (webcamAnimationId) {
+                window.cancelAnimationFrame(webcamAnimationId);
+                webcamAnimationId = null;
+            }
+            if (webcam) {
+                webcam.stop();
+            }
+            isWebcamRunning = false;
+            webcamToggleText.textContent = "Activate Camera";
+            webcamToggleBtn.className = "px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm transition flex items-center gap-2 shadow-lg shadow-brand-600/20";
+            updateStatus('ready', 'Model Ready');
+        }
+
+        async function webcamLoop() {
+            if (!isWebcamRunning) return;
+            webcam.update(); // Fetch newest frame
+            await predictWebcam();
+            webcamAnimationId = window.requestAnimationFrame(webcamLoop);
+        }
+
+        async function predictWebcam() {
+            try {
+                const predictions = await model.predict(webcam.canvas);
+                displayPredictions(predictions);
+            } catch (err) {
+                console.error("Webcam prediction error:", err);
+            }
+        }
+    </script>
+</body>
+</html>
